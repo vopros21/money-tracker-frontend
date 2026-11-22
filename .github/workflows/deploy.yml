@@ -1,8 +1,8 @@
 name: Deploy to GitHub Pages
 
+# Auto-deploy disabled: the app now runs on prazo-pi only (LAN).
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   deploy:

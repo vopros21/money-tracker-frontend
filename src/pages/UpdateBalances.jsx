@@ -54,7 +54,7 @@ export default function UpdateBalances() {
       await api.post('/api/snapshots', { recorded_at: recordedAt, entries })
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
-    } catch (e) {
+    } catch {
       setError('Failed to save. Try again.')
     } finally {
       setSaving(false)

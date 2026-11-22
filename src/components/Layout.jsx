@@ -1,5 +1,4 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
 import s from './Layout.module.css'
 
 const nav = [
@@ -10,8 +9,6 @@ const nav = [
 ]
 
 export default function Layout() {
-  const { user, logout } = useAuth()
-
   return (
     <div className={s.shell}>
       <nav className={s.sidebar}>
@@ -27,10 +24,6 @@ export default function Layout() {
             {n.label}
           </NavLink>
         ))}
-        <div className={s.bottom}>
-          <span className={s.email}>{user?.email}</span>
-          <button className={s.logout} onClick={logout}>Sign out</button>
-        </div>
       </nav>
       <main className={s.main}>
         <Outlet />

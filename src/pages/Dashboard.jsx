@@ -111,6 +111,8 @@ export default function Dashboard() {
 
     const qs = (base) => from ? `${base}from=${from}&to=${to}` : `${base}to=${to}`
 
+    // Show the spinner while a new period loads; intentional, not derived state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
     Promise.all([
       api.get(qs('/api/snapshots/history?')),

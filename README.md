@@ -1,16 +1,39 @@
-# React + Vite
+# money-tracker-frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + Vite frontend of the personal money tracker. It runs on the Raspberry Pi
+**prazo-pi** on the home network: the API (`money-tracker-api`) serves this build
+from the same origin at **http://prazo-pi.local:3010**. There is no login: anyone on
+the home Wi-Fi can open it, on purpose. Nothing is exposed to the internet.
 
-Currently, two official plugins are available:
+Pages: Dashboard (`/`), Update balances (`/update`), Income (`/income`), Accounts (`/accounts`).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Development
 
-## React Compiler
+```bash
+npm ci
+npm run dev        # Vite proxies /api to http://localhost:3000 (a locally running API)
+API_PROXY_TARGET=http://prazo-pi.local:3010 npm run dev   # or against the Pi
+npm run lint
+npm run build      # → dist/
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Leave `VITE_API_URL` unset: the app calls its own origin (`/api/...`).
 
-## Expanding the ESLint configuration
+## Deploy on prazo-pi
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The build lives in `/opt/money-tracker/frontend/dist`, which the API serves
+(`STATIC_DIR` in `/etc/money-tracker.env`). To deploy a change:
+
+```bash
+ssh prazo-pi
+cd /opt/money-tracker/frontend && git pull && npm ci && npm run build
+```
+
+No restart is needed (files are read from disk). Full setup, backups and restore:
+see `deploy/README.md` in `money-tracker-api`.
+
+## History
+
+Until November 2026 the app was on GitHub Pages (money.singledev.eu) with the API
+on Render and a magic-link login. `.github/workflows/deploy.yml` (GitHub Pages) now
+only runs manually (`workflow_dispatch`) and is kept until that setup is retired.
