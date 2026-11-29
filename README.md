@@ -22,7 +22,13 @@ Leave `VITE_API_URL` unset: the app calls its own origin (`/api/...`).
 ## Deploy on prazo-pi
 
 The build lives in `/opt/money-tracker/frontend/dist`, which the API serves
-(`STATIC_DIR` in `/etc/money-tracker.env`). To deploy a change:
+(`STATIC_DIR` in `/etc/money-tracker.env`). To deploy a change, commit it on `main` and run:
+
+```bash
+npm run deploy     # pushes main, then pulls and builds on prazo-pi over ssh
+```
+
+It refuses to run with uncommitted changes or off `main`. Manual equivalent:
 
 ```bash
 ssh prazo-pi
