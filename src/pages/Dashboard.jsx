@@ -14,21 +14,38 @@ const PERIODS = [
 const fmt = n => '€' + Number(n ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
 const fmtDelta = n => (n >= 0 ? '+' : '') + fmt(n)
 
-// Recharts domain accepts [min, max] as functions receiving the actual
-// dataMin/dataMax for the rendered key, recomputed on every render (period
-// change, new data, etc). We pad by a % of the observed range rather than
-// a fixed € amount so this scales correctly whether the series sits around
-// €500 (investments) or €200k (debt). Falls back to a small fixed range
-// when the series is flat (dataMin === dataMax) so the line doesn't
-// collapse onto the horizontal centre of the chart.
-function paddedDomain(padRatio = 0.08, flatFallback = 10) {
-  return ([dataMin, dataMax]) => {
-    const range = (dataMax - dataMin) || Math.abs(dataMax) * 0.1 || flatFallback
-    return [
-      Math.floor(dataMin - range * padRatio),
-      Math.ceil(dataMax + range * padRatio),
-    ]
+// Builds a y-axis with "nice" evenly spaced ticks (step = 1/2/2.5/5 × 10^n),
+// a domain snapped to that step, and a label formatter whose precision
+// follows the step, so every label shows the tick's exact value.
+function niceAxis(values, { count = 5, includeZero = false, pad = 0 } = {}) {
+  const nums = values.filter(v => Number.isFinite(v))
+  if (!nums.length) return {}
+  let min = Math.min(...nums)
+  let max = Math.max(...nums)
+  if (includeZero) { min = Math.min(0, min); max = Math.max(0, max) }
+  if (min === max) {
+    const d = Math.abs(min) * 0.05 || 10
+    min -= d; max += d
   }
+  const span = max - min
+  min -= span * pad
+  max += span * pad
+  if (includeZero && min + span * pad >= 0) min = Math.max(0, min)
+
+  const rawStep = (max - min) / (count - 1)
+  const mag = 10 ** Math.floor(Math.log10(rawStep))
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= rawStep)
+  const lo = Math.floor(min / step) * step
+  const hi = Math.ceil(max / step) * step
+  const ticks = []
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Number(v.toFixed(10)))
+
+  const useK = Math.max(Math.abs(lo), Math.abs(hi)) >= 10000
+  const unit = useK ? 1000 : 1
+  const decimals = (String(Number((step / unit).toPrecision(6))).split('.')[1] || '').length
+  const format = v => '€' + (v / unit).toLocaleString('de-DE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + (useK ? 'k' : '')
+
+  return { domain: [lo, hi], ticks, tickFormatter: format, interval: 0 }
 }
 function ChartCard({ title, delta, children }) {
   return (
@@ -183,8 +200,11 @@ export default function Dashboard() {
   // Investments will sit under €1k for a while, so don't force €k formatting
   // (that's what was rounding everything down to "€0k"). Switch formats once
   // the balance is actually large enough for €k to be legible.
-  const investMax = Math.max(0, ...chartData.map(d => Math.abs(d.invest)))
-  const investTickFmt = v => (investMax >= 1000 ? '€' + (v / 1000).toFixed(1) + 'k' : '€' + v.toFixed(0))
+  const netWorthAxis = niceAxis(chartData.map(d => d.netWorth))
+  const liquidAxis = niceAxis(chartData.map(d => d.liquid), { includeZero: true })
+  const investAxis = niceAxis(chartData.map(d => d.invest), { pad: 0.05 })
+  const cashflowAxis = niceAxis(cashflowData.flatMap(d => [d.income, d.expenses]), { includeZero: true })
+  const debtAxis = niceAxis(chartData.map(d => d.debt))
 
   const shortDate = d => {
     if (!d) return ''
@@ -267,7 +287,7 @@ export default function Dashboard() {
                 <LineChart data={chartData}>
                   <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
                   <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} tickFormatter={v => '€' + (v / 1000).toFixed(0) + 'k'} width={48} />
+                  <YAxis tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} {...netWorthAxis} width={56} />
                   <Tooltip formatter={v => fmt(v)} labelFormatter={shortDate} {...tooltipStyle} />
                   <Line type="monotone" dataKey="netWorth" stroke="#22c55e" strokeWidth={2} dot={false} name="Net worth" />
                 </LineChart>
@@ -279,7 +299,7 @@ export default function Dashboard() {
                 <LineChart data={chartData}>
                   <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
                   <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} tickFormatter={v => '€' + (v / 1000).toFixed(0) + 'k'} width={48} />
+                  <YAxis tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} {...liquidAxis} width={56} />
                   <Tooltip formatter={v => fmt(v)} labelFormatter={shortDate} {...tooltipStyle} />
                   <Line type="monotone" dataKey="liquid" stroke="#94a3b8" strokeWidth={2} dot={false} name="Liquid" />
                 </LineChart>
@@ -291,7 +311,7 @@ export default function Dashboard() {
                 <LineChart data={chartData}>
                   <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
                   <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} />
-                  <YAxis domain={paddedDomain(0.15, 5)} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} tickFormatter={investTickFmt} width={48} />
+                  <YAxis {...investAxis} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} width={56} />
                   <Tooltip formatter={v => fmt(v)} labelFormatter={shortDate} {...tooltipStyle} />
                   <Line type="monotone" dataKey="invest" stroke="#3b82f6" strokeWidth={2} dot={false} name="Investments" />
                 </LineChart>
@@ -303,7 +323,7 @@ export default function Dashboard() {
                 <BarChart data={cashflowData} barGap={2}>
                   <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
                   <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} tickFormatter={v => '€' + v} width={52} />
+                  <YAxis tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} {...cashflowAxis} width={56} />
                   <Tooltip formatter={v => fmt(v)} labelFormatter={shortDate} {...tooltipStyle} />
                   <Bar dataKey="income" fill="rgba(34,197,94,0.75)" radius={[3, 3, 0, 0]} name="Income" />
                   <Bar dataKey="expenses" fill="rgba(239,68,68,0.7)" radius={[3, 3, 0, 0]} name="Expenses" />
@@ -317,7 +337,7 @@ export default function Dashboard() {
               <LineChart data={chartData}>
                 <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
                 <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} />
-                <YAxis domain={paddedDomain(0.02, 1000)} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} tickFormatter={v => '€' + (v / 1000).toFixed(1) + 'k'} width={52} />
+                <YAxis {...debtAxis} tick={{ fontSize: 11, fill: '#55556A' }} axisLine={false} tickLine={false} width={56} />
                 <Tooltip formatter={v => fmt(v)} labelFormatter={shortDate} {...tooltipStyle} />
                 {chartData.length > 0 && (
                   <ReferenceLine
