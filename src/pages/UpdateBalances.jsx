@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
+import DraftNotice from '../components/DraftNotice'
+import { applyBalances, changedBalances, clearDraft, readDraft, writeDraft } from '../draft'
 import s from './UpdateBalances.module.css'
 
 const TYPE_LABELS = { debit: 'Debit', credit: 'Credit', debt: 'Debt', investment: 'Invest', cash: 'Cash', restricted: 'Restricted' }
 const TYPE_COLORS = { debit: '#22c55e', credit: '#ef4444', debt: '#f59e0b', investment: '#3b82f6', cash: '#9090A8', restricted: '#a855f7' }
 
+const today = () => new Date().toISOString().slice(0, 10)
+
 export default function UpdateBalances() {
   const [accounts, setAccounts] = useState([])
   const [latest, setLatest] = useState({}) // accountId -> balance
+  const [stored, setStored] = useState({}) // accountId -> string, what the form shows without a draft
   const [values, setValues] = useState({}) // accountId -> string input
-  const [recordedAt, setRecordedAt] = useState(new Date().toISOString().slice(0, 10))
+  const [recordedAt, setRecordedAt] = useState(today)
+  const [draftAt, setDraftAt] = useState(null) // when the restored draft was typed
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -33,9 +39,32 @@ export default function UpdateBalances() {
         if (!valMap[a.id]) valMap[a.id] = ''
       }
       setLatest(latestMap)
-      setValues(valMap)
+      setStored(valMap)
+      const draft = readDraft('balances')
+      const restored = applyBalances(valMap, draft?.data.values)
+      if (Object.keys(changedBalances(restored, valMap)).length > 0) {
+        setDraftAt(draft.at)
+        if (/^\d{4}-\d{2}-\d{2}$/.test(draft.data.recordedAt)) setRecordedAt(draft.data.recordedAt)
+      }
+      setValues(restored)
     })
   }, [])
+
+  // Every change goes to the draft; back at the stored balances there is nothing to keep.
+  const edit = (nextValues, nextDate) => {
+    setValues(nextValues)
+    setRecordedAt(nextDate)
+    const changed = changedBalances(nextValues, stored)
+    if (Object.keys(changed).length > 0) writeDraft('balances', { values: changed, recordedAt: nextDate })
+    else clearDraft('balances')
+  }
+
+  const discard = () => {
+    clearDraft('balances')
+    setDraftAt(null)
+    setValues(stored)
+    setRecordedAt(today())
+  }
 
   const save = async () => {
     setSaving(true)
@@ -52,6 +81,9 @@ export default function UpdateBalances() {
       }
 
       await api.post('/api/snapshots', { recorded_at: recordedAt, entries })
+      clearDraft('balances')
+      setDraftAt(null)
+      setStored(values)
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
     } catch {
@@ -70,9 +102,11 @@ export default function UpdateBalances() {
         </div>
         <div className={s.dateWrap}>
           <label className={s.dateLabel}>Snapshot date</label>
-          <input type="date" value={recordedAt} onChange={e => setRecordedAt(e.target.value)} style={{ width: 160 }} />
+          <input type="date" value={recordedAt} onChange={e => edit(values, e.target.value)} style={{ width: 160 }} />
         </div>
       </div>
+
+      {draftAt && <DraftNotice at={draftAt} onDiscard={discard} />}
 
       <div className={s.card}>
         {accounts.map(a => (
@@ -87,11 +121,12 @@ export default function UpdateBalances() {
               <div className={s.inputWrap}>
                 <span className={s.euro}>€</span>
                 <input
+                  aria-label={`Balance of ${a.name}`}
                   type="number"
                   step="0.01"
                   min="0"
                   value={values[a.id] ?? ''}
-                  onChange={e => setValues(v => ({ ...v, [a.id]: e.target.value }))}
+                  onChange={e => edit({ ...values, [a.id]: e.target.value }, recordedAt)}
                   className={s.balanceInput}
                   placeholder="0"
                 />

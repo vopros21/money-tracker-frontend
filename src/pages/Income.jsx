@@ -1,19 +1,39 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
+import DraftNotice from '../components/DraftNotice'
+import { clearDraft, readDraft, writeDraft } from '../draft'
 import s from './Income.module.css'
 
 const fmt = n => '€' + Number(n).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
 const fmtDate = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
+const emptyForm = () => ({ amount: '', source: '', note: '', received_at: new Date().toISOString().slice(0, 10) })
+const typed = f => Boolean(f.amount || f.source || f.note)
+
 export default function Income() {
   const [incomes, setIncomes] = useState([])
-  const [form, setForm] = useState({ amount: '', source: '', note: '', received_at: new Date().toISOString().slice(0, 10) })
+  const [draft] = useState(() => readDraft('income'))
+  const [form, setForm] = useState(() => ({ ...emptyForm(), ...draft?.data }))
+  const [draftAt, setDraftAt] = useState(draft?.at ?? null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
 
   const load = () => api.get('/api/incomes?limit=50').then(r => setIncomes(r.data.incomes))
   useEffect(() => { load() }, [])
+
+  const edit = change => {
+    const next = { ...form, ...change }
+    setForm(next)
+    if (typed(next)) writeDraft('income', next)
+    else clearDraft('income')
+  }
+
+  const discard = () => {
+    clearDraft('income')
+    setDraftAt(null)
+    setForm(emptyForm())
+  }
 
   const submit = async e => {
     e.preventDefault()
@@ -27,6 +47,8 @@ export default function Income() {
         note: form.note || null,
         received_at: form.received_at,
       })
+      clearDraft('income')
+      setDraftAt(null)
       setForm(f => ({ ...f, amount: '', source: '', note: '' }))
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
@@ -52,6 +74,7 @@ export default function Income() {
       {/* Add form */}
       <div className={s.section}>Log income</div>
       <div className={s.card}>
+        {draftAt && <DraftNotice at={draftAt} onDiscard={discard} />}
         <form onSubmit={submit}>
           <div className={s.grid}>
             <div className={s.field}>
@@ -60,7 +83,7 @@ export default function Income() {
                 type="text"
                 placeholder="e.g. Salary, Freelance…"
                 value={form.source}
-                onChange={e => setForm(f => ({ ...f, source: e.target.value }))}
+                onChange={e => edit({ source: e.target.value })}
               />
             </div>
             <div className={s.field}>
@@ -71,7 +94,7 @@ export default function Income() {
                 step="0.01"
                 min="0"
                 value={form.amount}
-                onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
+                onChange={e => edit({ amount: e.target.value })}
                 style={{ fontFamily: 'var(--mono)' }}
               />
             </div>
@@ -80,7 +103,7 @@ export default function Income() {
               <input
                 type="date"
                 value={form.received_at}
-                onChange={e => setForm(f => ({ ...f, received_at: e.target.value }))}
+                onChange={e => edit({ received_at: e.target.value })}
               />
             </div>
             <div className={s.field}>
@@ -89,7 +112,7 @@ export default function Income() {
                 type="text"
                 placeholder="e.g. June salary"
                 value={form.note}
-                onChange={e => setForm(f => ({ ...f, note: e.target.value }))}
+                onChange={e => edit({ note: e.target.value })}
               />
             </div>
           </div>
