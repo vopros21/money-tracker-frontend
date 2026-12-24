@@ -116,8 +116,9 @@ function Projection({ data }) {
   if (!data) return null
   const why = {
     no_data: 'Add your first balances to see a projection.',
-    stale: `The last update is from ${longDate(data.last_update)}. Update the balances to see a projection.`,
-    few_updates: `${data.updates_needed} more ${data.updates_needed === 1 ? 'update' : 'updates'} needed for a projection.`,
+    stale: `The last update of all accounts is from ${longDate(data.last_update)}. Update the balances to see a projection.`,
+    few_updates: `A projection needs ${data.days_needed} days of updates; there are ${data.days_covered} so far.`,
+    uneven_updates: `A projection needs ${data.days_needed} comparable days; there are ${data.days_covered}. Days around a new account, or without an update of every account, can’t be compared.`,
   }
   return (
     <div className={s.hero} data-testid="projection">
@@ -127,7 +128,7 @@ function Projection({ data }) {
           <>
             <div className={s.heroNumber}>about {fmt(data.estimate)}</div>
             <div className={s.delta} style={{ color: 'var(--text3)' }}>
-              {fmt(data.low)} to {fmt(data.high)}, at about {fmt(data.daily_spending)} a day since {longDate(data.last_update)}. Income you haven’t logged yet isn’t included.
+              {fmt(data.low)} if a big bill such as the rent is still to come, up to {fmt(data.high)} if it’s paid. The estimate takes {fmt(data.daily_spending)} a day from {longDate(data.last_update)}, bills averaged in. Income you haven’t logged yet isn’t included.
             </div>
           </>
         ) : (
