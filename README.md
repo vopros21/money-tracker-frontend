@@ -8,7 +8,8 @@ the home Wi-Fi can open it, on purpose. Nothing is exposed to the internet.
 Pages: Dashboard (`/`), Update balances (`/update`), Income (`/income`), Accounts (`/accounts`).
 
 What you type in Update balances and Income is kept in the browser for 7 days (`src/draft.js`) and restored after a
-reload, with a note and a Discard button, until it is saved. The dashboard shows the API's month-end projection.
+reload, with a note and a Discard button, until it is saved. If balances were saved elsewhere since, the draft is not put in the
+form but offered (Restore or Discard), and it never brings back a date on or before the newest snapshot. The dashboard shows the API's month-end projection.
 
 ## Development
 

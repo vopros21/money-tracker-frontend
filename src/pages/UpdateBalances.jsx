@@ -1,52 +1,48 @@
 import { useEffect, useState } from 'react'
 import api from '../api'
 import DraftNotice from '../components/DraftNotice'
-import { applyBalances, changedBalances, clearDraft, readDraft, writeDraft } from '../draft'
+import { afterSave, applyBalances, balancesDraft, changedBalances, changedSince, clearDraft, isOutdated, readDraft, restoredDate, serverState, writeDraft } from '../draft'
 import s from './UpdateBalances.module.css'
 
 const TYPE_LABELS = { debit: 'Debit', credit: 'Credit', debt: 'Debt', investment: 'Invest', cash: 'Cash', restricted: 'Restricted' }
 const TYPE_COLORS = { debit: '#22c55e', credit: '#ef4444', debt: '#f59e0b', investment: '#3b82f6', cash: '#9090A8', restricted: '#a855f7' }
 
 const today = () => new Date().toISOString().slice(0, 10)
+const day = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+// What the form shows without a draft; accounts with no snapshot yet are empty.
+const formValues = (accounts, state) => Object.fromEntries(accounts.map(a => [a.id, state.values[a.id] ?? '']))
 
 export default function UpdateBalances() {
   const [accounts, setAccounts] = useState([])
-  const [latest, setLatest] = useState({}) // accountId -> balance
-  const [stored, setStored] = useState({}) // accountId -> string, what the form shows without a draft
+  const [server, setServer] = useState(() => serverState([])) // the stored balances the form is based on
   const [values, setValues] = useState({}) // accountId -> string input
   const [recordedAt, setRecordedAt] = useState(today)
   const [draftAt, setDraftAt] = useState(null) // when the restored draft was typed
+  const [offer, setOffer] = useState(null) // an outdated draft, waiting for Restore or Discard
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+
+  // Shows the stored balances, with the draft on top unless something newer was saved: then the draft is only offered.
+  const show = (accs, state, draft) => {
+    const form = formValues(accs, state)
+    const restored = applyBalances(form, draft?.data.values)
+    const pending = Object.keys(changedBalances(restored, form)).length > 0
+    const outdated = pending && isOutdated(draft.data, state)
+    setAccounts(accs)
+    setServer(state)
+    setOffer(outdated ? draft : null)
+    setDraftAt(pending && !outdated ? draft.at : null)
+    setValues(outdated ? form : restored)
+    setRecordedAt(pending && !outdated ? restoredDate(draft.data, state, today()) : today())
+  }
 
   useEffect(() => {
     Promise.all([
       api.get('/api/accounts'),
       api.get('/api/snapshots/latest'),
     ]).then(([aRes, sRes]) => {
-      const accs = aRes.data.accounts.filter(a => a.is_active)
-      setAccounts(accs)
-
-      const latestMap = {}
-      const valMap = {}
-      for (const snap of sRes.data.snapshots) {
-        latestMap[snap.account_id] = snap.balance
-        valMap[snap.account_id] = String(parseFloat(snap.balance))
-      }
-      // accounts with no snapshot yet default to empty
-      for (const a of accs) {
-        if (!valMap[a.id]) valMap[a.id] = ''
-      }
-      setLatest(latestMap)
-      setStored(valMap)
-      const draft = readDraft('balances')
-      const restored = applyBalances(valMap, draft?.data.values)
-      if (Object.keys(changedBalances(restored, valMap)).length > 0) {
-        setDraftAt(draft.at)
-        if (/^\d{4}-\d{2}-\d{2}$/.test(draft.data.recordedAt)) setRecordedAt(draft.data.recordedAt)
-      }
-      setValues(restored)
+      show(aRes.data.accounts.filter(a => a.is_active), serverState(sRes.data.snapshots), readDraft('balances'))
     })
   }, [])
 
@@ -54,16 +50,24 @@ export default function UpdateBalances() {
   const edit = (nextValues, nextDate) => {
     setValues(nextValues)
     setRecordedAt(nextDate)
-    const changed = changedBalances(nextValues, stored)
-    if (Object.keys(changed).length > 0) writeDraft('balances', { values: changed, recordedAt: nextDate })
+    const changed = changedBalances(nextValues, formValues(accounts, server))
+    if (Object.keys(changed).length > 0) writeDraft('balances', balancesDraft(changed, nextDate, server))
     else clearDraft('balances')
   }
 
   const discard = () => {
     clearDraft('balances')
     setDraftAt(null)
-    setValues(stored)
+    setOffer(null)
+    setValues(formValues(accounts, server))
     setRecordedAt(today())
+  }
+
+  // From here on the draft is based on what is stored now.
+  const restore = () => {
+    edit(applyBalances(formValues(accounts, server), offer.data.values), restoredDate(offer.data, server, today()))
+    setDraftAt(offer.at)
+    setOffer(null)
   }
 
   const save = async () => {
@@ -80,10 +84,18 @@ export default function UpdateBalances() {
         return
       }
 
+      // The page may have been open while another device saved.
+      const now = serverState((await api.get('/api/snapshots/latest')).data.snapshots)
+      if (changedSince(server, now)) {
+        const changed = changedBalances(values, formValues(accounts, server))
+        show(accounts, now, { at: Date.now(), data: balancesDraft(changed, recordedAt, server) })
+        setError('Not saved: other balances were saved while this page was open. The form now shows them. Check it and save again.')
+        return
+      }
+
       await api.post('/api/snapshots', { recorded_at: recordedAt, entries })
       clearDraft('balances')
-      setDraftAt(null)
-      setStored(values)
+      show(accounts, afterSave(server, entries, recordedAt), null)
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
     } catch {
@@ -102,11 +114,15 @@ export default function UpdateBalances() {
         </div>
         <div className={s.dateWrap}>
           <label className={s.dateLabel}>Snapshot date</label>
-          <input type="date" value={recordedAt} onChange={e => edit(values, e.target.value)} style={{ width: 160 }} />
+          <input type="date" value={recordedAt} disabled={Boolean(offer)} onChange={e => edit(values, e.target.value)} style={{ width: 160 }} />
         </div>
       </div>
 
+      {offer && <DraftNotice at={offer.at} onRestore={restore} onDiscard={discard} />}
       {draftAt && <DraftNotice at={draftAt} onDiscard={discard} />}
+      {recordedAt < server.newest && (
+        <p className={s.error}>The newest balances are from {day(server.newest)}. Saving with this date changes older history, not the current balances.</p>
+      )}
 
       <div className={s.card}>
         {accounts.map(a => (
@@ -126,14 +142,15 @@ export default function UpdateBalances() {
                   step="0.01"
                   min="0"
                   value={values[a.id] ?? ''}
+                  disabled={Boolean(offer)}
                   onChange={e => edit({ ...values, [a.id]: e.target.value }, recordedAt)}
                   className={s.balanceInput}
                   placeholder="0"
                 />
               </div>
               <div className={s.prev}>
-                {latest[a.id] != null
-                  ? `prev: €${Number(latest[a.id]).toLocaleString('de-DE')}`
+                {server.values[a.id] != null
+                  ? `prev: €${Number(server.values[a.id]).toLocaleString('de-DE')}`
                   : 'no previous data'}
               </div>
             </div>
@@ -148,7 +165,7 @@ export default function UpdateBalances() {
       {error && <p className={s.error}>{error}</p>}
       {saved && <p className={s.success}>✓ Saved successfully</p>}
 
-      <button className={s.btn} onClick={save} disabled={saving || accounts.length === 0}>
+      <button className={s.btn} onClick={save} disabled={saving || Boolean(offer) || accounts.length === 0}>
         {saving ? 'Saving…' : 'Save snapshot'}
       </button>
     </div>
