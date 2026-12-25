@@ -94,3 +94,13 @@
   font-size: 13px;
   padding: 2rem 0;
 }
+
+@media (max-width: 700px) {
+  .hero { flex-direction: column; gap: 1.25rem; margin-bottom: 1.25rem; padding-bottom: 1.25rem; }
+  .heroItem { padding: 0; }
+  .heroDivider { display: none; }
+  .heroNumber { font-size: 28px; }
+  .tabs { flex-wrap: wrap; }
+  .tab { min-height: 36px; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+}

@@ -11,7 +11,7 @@ const nav = [
 export default function Layout() {
   return (
     <div className={s.shell}>
-      <nav className={s.sidebar}>
+      <nav className={s.sidebar} aria-label="Pages">
         <div className={s.logo}>money</div>
         {nav.map(n => (
           <NavLink
@@ -20,7 +20,7 @@ export default function Layout() {
             end={n.to === '/'}
             className={({ isActive }) => `${s.item} ${isActive ? s.active : ''}`}
           >
-            <span className={s.icon}>{n.icon}</span>
+            <span className={s.icon} aria-hidden="true">{n.icon}</span>
             {n.label}
           </NavLink>
         ))}
