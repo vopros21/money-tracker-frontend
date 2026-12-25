@@ -81,7 +81,7 @@
 .error { font-size: 13px; color: var(--red); margin-bottom: 10px; }
 .success { font-size: 13px; color: var(--green); margin-bottom: 10px; }
 
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 480px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
   .row { padding: 11px 1rem; }
   .rowLeft { min-width: 0; flex-wrap: wrap; }

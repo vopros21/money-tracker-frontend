@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useEffect } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import s from './Layout.module.css'
 
 const nav = [
@@ -9,6 +10,10 @@ const nav = [
 ]
 
 export default function Layout() {
+  const { pathname } = useLocation()
+  // Another page starts at its top, not where the last one was scrolled to
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+
   return (
     <div className={s.shell}>
       <nav className={s.sidebar} aria-label="Pages">

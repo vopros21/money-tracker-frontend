@@ -62,7 +62,7 @@
 }
 .del:hover { color: var(--red); }
 
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 480px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
   .card { padding: 1rem; }
   .btn { width: 100%; min-height: 44px; }

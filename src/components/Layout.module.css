@@ -60,8 +60,8 @@
   padding: 2rem 2.5rem;
 }
 
-/* Phones: the menu becomes a bar at the bottom, so the page gets the full width. */
-@media (max-width: 700px) {
+/* Phones, also held sideways: the menu becomes a bar at the bottom, so the page gets the full width. */
+@media (max-width: 700px), (max-height: 480px) {
   .shell { flex-direction: column; }
   .sidebar {
     position: fixed;
@@ -70,7 +70,7 @@
     width: auto;
     height: auto;
     flex-direction: row;
-    padding: 0 0 env(safe-area-inset-bottom);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     border-right: 0;
     border-top: 1px solid var(--border);
   }
@@ -91,6 +91,6 @@
   .active { border-top-color: var(--green); }
   .main {
     overflow-y: visible;
-    padding: 1.25rem 1rem calc(72px + 1rem + env(safe-area-inset-bottom));
+    padding: 1.25rem max(1rem, env(safe-area-inset-right)) calc(72px + 1rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
   }
 }
