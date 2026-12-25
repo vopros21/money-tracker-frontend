@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import s from './Layout.module.css'
 
 const nav = [
@@ -11,8 +11,9 @@ const nav = [
 
 export default function Layout() {
   const { pathname } = useLocation()
-  // Another page starts at its top, not where the last one was scrolled to
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const navigation = useNavigationType()
+  // A page opened from the menu starts at its top; Back, Forward and reload keep the browser's position
+  useEffect(() => { if (navigation !== 'POP') window.scrollTo(0, 0) }, [pathname, navigation])
 
   return (
     <div className={s.shell}>
