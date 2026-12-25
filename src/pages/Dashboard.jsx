@@ -118,6 +118,7 @@ function Projection({ data }) {
     no_data: 'Add your first balances to see a projection.',
     stale: `The last update of all accounts is from ${longDate(data.last_update)}. Update the balances to see a projection.`,
     few_updates: `A projection needs ${data.days_needed} days of updates; there are ${data.days_covered} so far.`,
+    sparse_updates: `Updates of all accounts are typically ${data.typical_gap_days} days apart. A projection needs one at least every ${data.max_gap_days} days, or it can’t tell when bills fall.`,
     uneven_updates: `A projection needs ${data.days_needed} comparable days; there are ${data.days_covered}. Days around a new account, or without an update of every account, can’t be compared.`,
   }
   return (

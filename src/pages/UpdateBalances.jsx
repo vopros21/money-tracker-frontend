@@ -19,6 +19,7 @@ export default function UpdateBalances() {
   const [recordedAt, setRecordedAt] = useState(today)
   const [draftAt, setDraftAt] = useState(null) // when the restored draft was typed
   const [offer, setOffer] = useState(null) // an outdated draft, waiting for Restore or Discard
+  const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -43,7 +44,8 @@ export default function UpdateBalances() {
       api.get('/api/snapshots/latest'),
     ]).then(([aRes, sRes]) => {
       show(aRes.data.accounts.filter(a => a.is_active), serverState(sRes.data.snapshots), readDraft('balances'))
-    })
+      setLoaded(true)
+    }).catch(() => setError('The balances could not be loaded. Reload the page to try again.'))
   }, [])
 
   // Every change goes to the draft; back at the stored balances there is nothing to keep.
@@ -105,6 +107,9 @@ export default function UpdateBalances() {
     }
   }
 
+  // Before the balances are there an edit would replace the stored draft; during a save it would be lost.
+  const locked = !loaded || saving || Boolean(offer)
+
   return (
     <div className={s.wrap}>
       <div className={s.header}>
@@ -114,12 +119,12 @@ export default function UpdateBalances() {
         </div>
         <div className={s.dateWrap}>
           <label className={s.dateLabel}>Snapshot date</label>
-          <input type="date" value={recordedAt} disabled={Boolean(offer)} onChange={e => edit(values, e.target.value)} style={{ width: 160 }} />
+          <input type="date" value={recordedAt} disabled={locked} onChange={e => edit(values, e.target.value)} style={{ width: 160 }} />
         </div>
       </div>
 
-      {offer && <DraftNotice at={offer.at} onRestore={restore} onDiscard={discard} />}
-      {draftAt && <DraftNotice at={draftAt} onDiscard={discard} />}
+      {offer && <DraftNotice at={offer.at} onRestore={restore} onDiscard={discard} disabled={saving} />}
+      {draftAt && <DraftNotice at={draftAt} onDiscard={discard} disabled={saving} />}
       {recordedAt < server.newest && (
         <p className={s.error}>The newest balances are from {day(server.newest)}. Saving with this date changes older history, not the current balances.</p>
       )}
@@ -142,7 +147,7 @@ export default function UpdateBalances() {
                   step="0.01"
                   min="0"
                   value={values[a.id] ?? ''}
-                  disabled={Boolean(offer)}
+                  disabled={locked}
                   onChange={e => edit({ ...values, [a.id]: e.target.value }, recordedAt)}
                   className={s.balanceInput}
                   placeholder="0"
@@ -157,7 +162,7 @@ export default function UpdateBalances() {
           </div>
         ))}
 
-        {accounts.length === 0 && (
+        {loaded && accounts.length === 0 && (
           <p style={{ color: 'var(--text3)', padding: '1rem 0' }}>No accounts yet. Add some in Accounts.</p>
         )}
       </div>
@@ -165,7 +170,7 @@ export default function UpdateBalances() {
       {error && <p className={s.error}>{error}</p>}
       {saved && <p className={s.success}>✓ Saved successfully</p>}
 
-      <button className={s.btn} onClick={save} disabled={saving || Boolean(offer) || accounts.length === 0}>
+      <button className={s.btn} onClick={save} disabled={locked || accounts.length === 0}>
         {saving ? 'Saving…' : 'Save snapshot'}
       </button>
     </div>
